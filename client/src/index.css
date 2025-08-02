@@ -1,0 +1,134 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: hsl(0, 0%, 100%);
+  --foreground: hsl(20, 14.3%, 4.1%);
+  --muted: hsl(60, 4.8%, 95.9%);
+  --muted-foreground: hsl(25, 5.3%, 44.7%);
+  --popover: hsl(0, 0%, 100%);
+  --popover-foreground: hsl(20, 14.3%, 4.1%);
+  --card: hsl(0, 0%, 100%);
+  --card-foreground: hsl(20, 14.3%, 4.1%);
+  --border: hsl(20, 5.9%, 90%);
+  --input: hsl(20, 5.9%, 90%);
+  --primary: hsl(207, 90%, 54%);
+  --primary-foreground: hsl(211, 100%, 99%);
+  --secondary: hsl(60, 4.8%, 95.9%);
+  --secondary-foreground: hsl(24, 9.8%, 10%);
+  --accent: hsl(60, 4.8%, 95.9%);
+  --accent-foreground: hsl(24, 9.8%, 10%);
+  --destructive: hsl(0, 84.2%, 60.2%);
+  --destructive-foreground: hsl(60, 9.1%, 97.8%);
+  --ring: hsl(20, 14.3%, 4.1%);
+  --radius: 0.5rem;
+
+  /* Pastel Theme Colors */
+  --pastel-pink: hsl(351, 100%, 86%);
+  --pastel-blue: hsl(200, 54%, 74%);
+  --pastel-green: hsl(120, 93%, 79%);
+  --pastel-yellow: hsl(54, 77%, 75%);
+  --pastel-purple: hsl(302, 59%, 73%);
+  --soft-white: hsl(0, 0%, 98%);
+  --soft-gray: hsl(0, 0%, 96%);
+}
+
+.dark {
+  --background: hsl(240, 10%, 3.9%);
+  --foreground: hsl(0, 0%, 98%);
+  --muted: hsl(240, 3.7%, 15.9%);
+  --muted-foreground: hsl(240, 5%, 64.9%);
+  --popover: hsl(240, 10%, 3.9%);
+  --popover-foreground: hsl(0, 0%, 98%);
+  --card: hsl(240, 10%, 3.9%);
+  --card-foreground: hsl(0, 0%, 98%);
+  --border: hsl(240, 3.7%, 15.9%);
+  --input: hsl(240, 3.7%, 15.9%);
+  --primary: hsl(207, 90%, 54%);
+  --primary-foreground: hsl(211, 100%, 99%);
+  --secondary: hsl(240, 3.7%, 15.9%);
+  --secondary-foreground: hsl(0, 0%, 98%);
+  --accent: hsl(240, 3.7%, 15.9%);
+  --accent-foreground: hsl(0, 0%, 98%);
+  --destructive: hsl(0, 62.8%, 30.6%);
+  --destructive-foreground: hsl(0, 0%, 98%);
+  --ring: hsl(240, 4.9%, 83.9%);
+  --radius: 0.5rem;
+}
+
+/* Theme Data Attributes */
+[data-theme="default"] {
+  --pastel-pink: hsl(351, 100%, 86%);
+  --pastel-blue: hsl(200, 54%, 74%);
+  --pastel-green: hsl(120, 93%, 79%);
+  --pastel-yellow: hsl(54, 77%, 75%);
+  --pastel-purple: hsl(302, 59%, 73%);
+}
+
+[data-theme="ocean"] {
+  --pastel-pink: hsl(200, 54%, 74%);
+  --pastel-blue: hsl(180, 25%, 65%);
+  --pastel-green: hsl(174, 62%, 73%);
+  --pastel-yellow: hsl(195, 53%, 79%);
+  --pastel-purple: hsl(220, 26%, 70%);
+}
+
+[data-theme="sunset"] {
+  --pastel-pink: hsl(14, 100%, 78%);
+  --pastel-blue: hsl(32, 100%, 78%);
+  --pastel-green: hsl(51, 100%, 85%);
+  --pastel-yellow: hsl(45, 100%, 70%);
+  --pastel-purple: hsl(326, 100%, 82%);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+}
+
+/* Custom animations for celebrations */
+@keyframes celebrate {
+  0% { transform: scale(1) rotate(0deg); }
+  25% { transform: scale(1.1) rotate(5deg); }
+  50% { transform: scale(1.2) rotate(-5deg); }
+  75% { transform: scale(1.1) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.animate-celebrate {
+  animation: celebrate 0.6s ease-in-out;
+}
+
+/* Smooth transitions for theme changes */
+* {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}
+
+/* Progress bar styling */
+.progress-bar {
+  background: linear-gradient(90deg, var(--pastel-green), var(--pastel-blue));
+}
+
+/* Custom scrollbar for mobile */
+::-webkit-scrollbar {
+  width: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--soft-gray);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--pastel-purple);
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--pastel-pink);
+}

@@ -1,0 +1,361 @@
+import {
+  users,
+  tasks,
+  taskCompletions,
+  achievements,
+  userAchievements,
+  rewards,
+  userRewards,
+  type User,
+  type UpsertUser,
+  type Task,
+  type TaskCompletion,
+  type Achievement,
+  type UserAchievement,
+  type Reward,
+  type UserReward,
+  type InsertTask,
+  type InsertTaskCompletion,
+  type InsertUserReward,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, sql, gte } from "drizzle-orm";
+
+export interface IStorage {
+  // User operations (mandatory for Replit Auth)
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  
+  // Task operations
+  getUserTasks(userId: string): Promise<Task[]>;
+  createTask(task: InsertTask): Promise<Task>;
+  updateTask(id: string, updates: Partial<Task>): Promise<Task>;
+  deleteTask(id: string): Promise<void>;
+  
+  // Task completion operations
+  getTaskCompletions(userId: string, date?: string): Promise<(TaskCompletion & { task: Task })[]>;
+  createTaskCompletion(completion: InsertTaskCompletion): Promise<TaskCompletion>;
+  getStreakCount(userId: string): Promise<number>;
+  getUserStats(userId: string): Promise<{
+    totalPoints: number;
+    completedToday: number;
+    pendingToday: number;
+    currentStreak: number;
+  }>;
+  
+  // Achievement operations
+  getAllAchievements(): Promise<Achievement[]>;
+  getUserAchievements(userId: string): Promise<(UserAchievement & { achievement: Achievement })[]>;
+  checkAndAwardAchievements(userId: string): Promise<UserAchievement[]>;
+  
+  // Reward operations
+  getAllRewards(): Promise<Reward[]>;
+  getUserRewards(userId: string): Promise<(UserReward & { reward: Reward })[]>;
+  redeemReward(userId: string, rewardId: string): Promise<UserReward>;
+  
+  // User preferences
+  updateUserPreferences(userId: string, preferences: { language?: string; theme?: string }): Promise<User>;
+}
+
+export class DatabaseStorage implements IStorage {
+  // User operations (mandatory for Replit Auth)
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  // Task operations
+  async getUserTasks(userId: string): Promise<Task[]> {
+    return await db
+      .select()
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), eq(tasks.isActive, true)));
+  }
+
+  async createTask(task: InsertTask): Promise<Task> {
+    const [newTask] = await db.insert(tasks).values(task).returning();
+    return newTask;
+  }
+
+  async updateTask(id: string, updates: Partial<Task>): Promise<Task> {
+    const [updatedTask] = await db
+      .update(tasks)
+      .set(updates)
+      .where(eq(tasks.id, id))
+      .returning();
+    return updatedTask;
+  }
+
+  async deleteTask(id: string): Promise<void> {
+    await db.update(tasks).set({ isActive: false }).where(eq(tasks.id, id));
+  }
+
+  // Task completion operations
+  async getTaskCompletions(userId: string, date?: string): Promise<(TaskCompletion & { task: Task })[]> {
+    const query = db
+      .select({
+        id: taskCompletions.id,
+        taskId: taskCompletions.taskId,
+        userId: taskCompletions.userId,
+        completedAt: taskCompletions.completedAt,
+        pointsEarned: taskCompletions.pointsEarned,
+        createdAt: taskCompletions.createdAt,
+        task: tasks,
+      })
+      .from(taskCompletions)
+      .innerJoin(tasks, eq(taskCompletions.taskId, tasks.id))
+      .where(eq(taskCompletions.userId, userId));
+
+    if (date) {
+      query.where(and(eq(taskCompletions.userId, userId), eq(taskCompletions.completedAt, date)));
+    }
+
+    return await query.orderBy(desc(taskCompletions.createdAt));
+  }
+
+  async createTaskCompletion(completion: InsertTaskCompletion): Promise<TaskCompletion> {
+    // Check if already completed today
+    const existing = await db
+      .select()
+      .from(taskCompletions)
+      .where(
+        and(
+          eq(taskCompletions.taskId, completion.taskId),
+          eq(taskCompletions.userId, completion.userId),
+          eq(taskCompletions.completedAt, completion.completedAt)
+        )
+      );
+
+    if (existing.length > 0) {
+      throw new Error("Task already completed today");
+    }
+
+    const [newCompletion] = await db.insert(taskCompletions).values(completion).returning();
+    
+    // Update user total points
+    await db
+      .update(users)
+      .set({
+        totalPoints: sql`${users.totalPoints} + ${completion.pointsEarned}`,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, completion.userId));
+
+    return newCompletion;
+  }
+
+  async getStreakCount(userId: string): Promise<number> {
+    const completions = await db
+      .select({ completedAt: taskCompletions.completedAt })
+      .from(taskCompletions)
+      .where(eq(taskCompletions.userId, userId))
+      .orderBy(desc(taskCompletions.completedAt));
+
+    if (completions.length === 0) return 0;
+
+    const today = new Date().toISOString().split('T')[0];
+    const dates = [...new Set(completions.map(c => c.completedAt))].sort().reverse();
+    
+    let streak = 0;
+    let currentDate = new Date(today);
+    
+    for (const date of dates) {
+      const dateStr = currentDate.toISOString().split('T')[0];
+      if (date === dateStr) {
+        streak++;
+        currentDate.setDate(currentDate.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+    
+    return streak;
+  }
+
+  async getUserStats(userId: string): Promise<{
+    totalPoints: number;
+    completedToday: number;
+    pendingToday: number;
+    currentStreak: number;
+  }> {
+    const user = await this.getUser(userId);
+    const today = new Date().toISOString().split('T')[0];
+    
+    const [completedToday, userTasks, currentStreak] = await Promise.all([
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(taskCompletions)
+        .where(
+          and(
+            eq(taskCompletions.userId, userId),
+            eq(taskCompletions.completedAt, today)
+          )
+        ),
+      this.getUserTasks(userId),
+      this.getStreakCount(userId),
+    ]);
+
+    return {
+      totalPoints: user?.totalPoints || 0,
+      completedToday: Number(completedToday[0]?.count || 0),
+      pendingToday: userTasks.length - Number(completedToday[0]?.count || 0),
+      currentStreak,
+    };
+  }
+
+  // Achievement operations
+  async getAllAchievements(): Promise<Achievement[]> {
+    return await db.select().from(achievements);
+  }
+
+  async getUserAchievements(userId: string): Promise<(UserAchievement & { achievement: Achievement })[]> {
+    return await db
+      .select({
+        id: userAchievements.id,
+        userId: userAchievements.userId,
+        achievementId: userAchievements.achievementId,
+        earnedAt: userAchievements.earnedAt,
+        achievement: achievements,
+      })
+      .from(userAchievements)
+      .innerJoin(achievements, eq(userAchievements.achievementId, achievements.id))
+      .where(eq(userAchievements.userId, userId))
+      .orderBy(desc(userAchievements.earnedAt));
+  }
+
+  async checkAndAwardAchievements(userId: string): Promise<UserAchievement[]> {
+    const [allAchievements, userAchievements, streak, stats] = await Promise.all([
+      this.getAllAchievements(),
+      this.getUserAchievements(userId),
+      this.getStreakCount(userId),
+      this.getUserStats(userId),
+    ]);
+
+    const earnedAchievementIds = new Set(userAchievements.map(ua => ua.achievementId));
+    const newAchievements: UserAchievement[] = [];
+
+    for (const achievement of allAchievements) {
+      if (earnedAchievementIds.has(achievement.id)) continue;
+
+      let shouldAward = false;
+
+      // Check different achievement criteria
+      switch (achievement.category) {
+        case 'streak':
+          shouldAward = streak >= achievement.requirement;
+          break;
+        case 'points':
+          shouldAward = stats.totalPoints >= achievement.requirement;
+          break;
+        case 'completion':
+          shouldAward = stats.completedToday >= achievement.requirement;
+          break;
+      }
+
+      if (shouldAward) {
+        const [newUserAchievement] = await db
+          .insert(userAchievements)
+          .values({
+            userId,
+            achievementId: achievement.id,
+          })
+          .returning();
+
+        // Award points for achievement
+        if (achievement.pointsReward > 0) {
+          await db
+            .update(users)
+            .set({
+              totalPoints: sql`${users.totalPoints} + ${achievement.pointsReward}`,
+              updatedAt: new Date(),
+            })
+            .where(eq(users.id, userId));
+        }
+
+        newAchievements.push(newUserAchievement);
+      }
+    }
+
+    return newAchievements;
+  }
+
+  // Reward operations
+  async getAllRewards(): Promise<Reward[]> {
+    return await db
+      .select()
+      .from(rewards)
+      .where(eq(rewards.isActive, true));
+  }
+
+  async getUserRewards(userId: string): Promise<(UserReward & { reward: Reward })[]> {
+    return await db
+      .select({
+        id: userRewards.id,
+        userId: userRewards.userId,
+        rewardId: userRewards.rewardId,
+        redeemedAt: userRewards.redeemedAt,
+        status: userRewards.status,
+        reward: rewards,
+      })
+      .from(userRewards)
+      .innerJoin(rewards, eq(userRewards.rewardId, rewards.id))
+      .where(eq(userRewards.userId, userId))
+      .orderBy(desc(userRewards.redeemedAt));
+  }
+
+  async redeemReward(userId: string, rewardId: string): Promise<UserReward> {
+    const [reward, user] = await Promise.all([
+      db.select().from(rewards).where(eq(rewards.id, rewardId)).limit(1),
+      this.getUser(userId),
+    ]);
+
+    if (!reward[0]) throw new Error("Reward not found");
+    if (!user) throw new Error("User not found");
+    if (user.totalPoints < reward[0].cost) throw new Error("Insufficient points");
+
+    // Deduct points and create reward redemption
+    const [newUserReward] = await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({
+          totalPoints: user.totalPoints - reward[0].cost,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId));
+
+      return await tx
+        .insert(userRewards)
+        .values({ userId, rewardId })
+        .returning();
+    });
+
+    return newUserReward[0];
+  }
+
+  // User preferences
+  async updateUserPreferences(userId: string, preferences: { language?: string; theme?: string }): Promise<User> {
+    const [updatedUser] = await db
+      .update(users)
+      .set({ ...preferences, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning();
+    return updatedUser;
+  }
+}
+
+export const storage = new DatabaseStorage();
