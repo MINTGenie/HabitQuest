@@ -42,6 +42,7 @@ Preferred communication style: Simple, everyday language.
 - **Task Completions**: Daily completion records with point awards
 - **Achievements**: Gamification system with unlockable badges
 - **Rewards**: Parent-defined rewards that children can redeem with points
+- **Family Invitations**: Email-based invitation system for adding children to families
 - **Sessions**: Secure session storage for authentication state
 
 ### Mobile-First Design
@@ -64,6 +65,12 @@ Preferred communication style: Simple, everyday language.
 - **Achievements**: Automatic badge system based on completion milestones
 - **Streaks**: Daily completion streak tracking for motivation
 - **Rewards**: Point-based reward redemption system with parent approval
+
+### Family Management System
+- **Email Invitations**: Parents can send email invitations to children to join their family
+- **Profile Management**: Users can upload custom profile pictures and manage personal information
+- **Task Assignment**: Parents can assign tasks to specific children within their family
+- **Family Overview**: View all family members and their progress in one place
 
 ### Error Handling
 - **Client**: Comprehensive error boundaries with user-friendly messages

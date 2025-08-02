@@ -100,6 +100,19 @@ export const userRewards = pgTable("user_rewards", {
   status: varchar("status", { enum: ["pending", "approved", "completed"] }).notNull().default("pending"),
 });
 
+// Family invitations table
+export const familyInvitations = pgTable("family_invitations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  familyId: varchar("family_id").notNull(),
+  email: varchar("email").notNull(),
+  firstName: varchar("first_name").notNull(),
+  lastName: varchar("last_name"),
+  invitedBy: varchar("invited_by").notNull(), // Parent's user ID
+  status: varchar("status").notNull().default("pending"), // pending, accepted, expired
+  createdAt: timestamp("created_at").defaultNow(),
+  expiresAt: timestamp("expires_at").notNull(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
   parent: one(users, { fields: [users.parentId], references: [users.id] }),
@@ -138,6 +151,10 @@ export const userRewardsRelations = relations(userRewards, ({ one }) => ({
   reward: one(rewards, { fields: [userRewards.rewardId], references: [rewards.id] }),
 }));
 
+export const familyInvitationsRelations = relations(familyInvitations, ({ one }) => ({
+  invitedByUser: one(users, { fields: [familyInvitations.invitedBy], references: [users.id] }),
+}));
+
 // Schemas for validation
 export const upsertUserSchema = createInsertSchema(users).pick({
   id: true,
@@ -164,9 +181,15 @@ export const insertTaskSchema = createInsertSchema(tasks).omit({
 export const insertChildUserSchema = createInsertSchema(users).pick({
   firstName: true,
   lastName: true,
+  email: true,
   customProfileImage: true,
 }).extend({
   role: z.literal("child"),
+});
+
+export const insertFamilyInvitationSchema = createInsertSchema(familyInvitations).omit({
+  id: true,
+  createdAt: true,
 });
 
 export const insertTaskCompletionSchema = createInsertSchema(taskCompletions).omit({
@@ -192,3 +215,5 @@ export type InsertTask = z.infer<typeof insertTaskSchema>;
 export type InsertTaskCompletion = z.infer<typeof insertTaskCompletionSchema>;
 export type InsertUserReward = z.infer<typeof insertUserRewardSchema>;
 export type InsertChildUser = z.infer<typeof insertChildUserSchema>;
+export type FamilyInvitation = typeof familyInvitations.$inferSelect;
+export type InsertFamilyInvitation = z.infer<typeof insertFamilyInvitationSchema>;

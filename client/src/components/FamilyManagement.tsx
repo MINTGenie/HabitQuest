@@ -26,6 +26,7 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
   const [childData, setChildData] = useState({
     firstName: "",
     lastName: "",
+    email: "",
     customProfileImage: "",
   });
 
@@ -41,32 +42,33 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
 
   const createChildMutation = useMutation({
     mutationFn: async (data: typeof childData) => {
-      const response = await fetch("/api/family/children", {
+      // Send email invitation instead of directly creating child account
+      const response = await fetch("/api/family/invitations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
         credentials: "include",
       });
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        const errorData = await response.json();
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
       }
       return await response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/family/children"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/family/members"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/family/invitations"] });
       toast({
-        title: "Success!",
-        description: "Child account created successfully",
+        title: "Invitation Sent!",
+        description: "Email invitation has been sent to the child",
       });
       setAddChildOpen(false);
-      setChildData({ firstName: "", lastName: "", customProfileImage: "" });
+      setChildData({ firstName: "", lastName: "", email: "", customProfileImage: "" });
     },
     onError: (error) => {
-      console.error("Failed to create child:", error);
+      console.error("Failed to send invitation:", error);
       toast({
         title: "Error",
-        description: "Failed to create child account. Please try again.",
+        description: error instanceof Error ? error.message : "Failed to send invitation. Please try again.",
         variant: "destructive",
       });
     },
@@ -109,6 +111,14 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
       toast({
         title: "Validation Error",
         description: "Please enter the child's first name",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!childData.email.trim()) {
+      toast({
+        title: "Validation Error",
+        description: "Please enter the child's email address",
         variant: "destructive",
       });
       return;
@@ -189,7 +199,7 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
                 size="sm"
               >
                 <Plus className="w-4 h-4 mr-2" />
-                Add Child
+                Invite Child
               </Button>
             </div>
           </CardHeader>
@@ -204,7 +214,7 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
                   className="border-[var(--pastel-green)] text-[var(--pastel-green)] hover:bg-[var(--pastel-green)]/10"
                 >
                   <Plus className="w-4 h-4 mr-2" />
-                  Add your first child
+                  Invite your first child
                 </Button>
               </div>
             ) : (
@@ -278,8 +288,11 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
         <DialogContent className="sm:max-w-md mx-4">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-gray-800">
-              Add Child Account
+              Invite Child to Family
             </DialogTitle>
+            <p className="text-sm text-gray-600">
+              Send an email invitation to your child to join your family
+            </p>
           </DialogHeader>
           <form onSubmit={handleCreateChild} className="space-y-4">
             <div className="space-y-2">
@@ -306,6 +319,22 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
                 className="border-2 border-gray-200 focus:border-[var(--pastel-green)]"
               />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="email" className="text-sm font-medium text-gray-700">
+                Email Address *
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                value={childData.email}
+                onChange={(e) => setChildData(prev => ({ ...prev, email: e.target.value }))}
+                placeholder="Enter child's email address"
+                className="border-2 border-gray-200 focus:border-[var(--pastel-green)]"
+              />
+              <p className="text-xs text-gray-500">
+                An invitation will be sent to this email address
+              </p>
+            </div>
             <div className="flex space-x-3 pt-4">
               <Button
                 type="button"
@@ -320,7 +349,7 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
                 disabled={createChildMutation.isPending}
                 className="flex-1 bg-[var(--pastel-green)] hover:bg-[var(--pastel-green)]/80 text-white"
               >
-                {createChildMutation.isPending ? "Creating..." : "Add Child"}
+                {createChildMutation.isPending ? "Sending..." : "Send Invitation"}
               </Button>
             </div>
           </form>

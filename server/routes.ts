@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertTaskSchema, insertTaskCompletionSchema, insertUserRewardSchema, insertChildUserSchema } from "@shared/schema";
+import { insertTaskSchema, insertTaskCompletionSchema, insertUserRewardSchema, insertChildUserSchema, insertFamilyInvitationSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -232,6 +232,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating child:", error);
       res.status(500).json({ message: "Failed to create child account" });
+    }
+  });
+
+  // Family invitation routes
+  app.post('/api/family/invitations', isAuthenticated, async (req: any, res) => {
+    try {
+      const parentId = req.user.claims.sub;
+      const parent = await storage.getUser(parentId);
+      
+      if (!parent?.familyId) {
+        return res.status(400).json({ message: "You must create a family first" });
+      }
+
+      const invitationData = insertFamilyInvitationSchema.parse({
+        ...req.body,
+        familyId: parent.familyId,
+        invitedBy: parentId,
+      });
+      
+      // Check if invitation already exists for this email and family
+      const existingInvitation = await storage.getFamilyInvitationByEmail(
+        invitationData.email, 
+        parent.familyId
+      );
+      
+      if (existingInvitation) {
+        return res.status(400).json({ message: "Invitation already sent to this email" });
+      }
+
+      const invitation = await storage.createFamilyInvitation(invitationData);
+      
+      // TODO: Send invitation email using SendGrid
+      console.log(`Invitation created for ${invitation.email} to join family ${invitation.familyId}`);
+      
+      res.json(invitation);
+    } catch (error) {
+      console.error("Error creating family invitation:", error);
+      res.status(500).json({ message: "Failed to create family invitation" });
+    }
+  });
+
+  app.get('/api/family/invitations', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!user?.familyId) {
+        return res.json([]);
+      }
+      
+      const invitations = await storage.getFamilyInvitations(user.familyId);
+      res.json(invitations);
+    } catch (error) {
+      console.error("Error fetching family invitations:", error);
+      res.status(500).json({ message: "Failed to fetch family invitations" });
     }
   });
 

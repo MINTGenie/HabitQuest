@@ -6,6 +6,7 @@ import {
   userAchievements,
   rewards,
   userRewards,
+  familyInvitations,
   type User,
   type UpsertUser,
   type Task,
@@ -14,10 +15,12 @@ import {
   type UserAchievement,
   type Reward,
   type UserReward,
+  type FamilyInvitation,
   type InsertTask,
   type InsertTaskCompletion,
   type InsertUserReward,
   type InsertChildUser,
+  type InsertFamilyInvitation,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, gte } from "drizzle-orm";
@@ -63,6 +66,12 @@ export interface IStorage {
   getChildren(parentId: string): Promise<User[]>;
   getFamilyMembers(familyId: string): Promise<User[]>;
   updateUserProfile(userId: string, updates: Partial<User>): Promise<User>;
+  
+  // Family invitations
+  createFamilyInvitation(invitationData: InsertFamilyInvitation): Promise<FamilyInvitation>;
+  getFamilyInvitations(familyId: string): Promise<FamilyInvitation[]>;
+  acceptFamilyInvitation(invitationId: string, userId: string): Promise<User>;
+  getFamilyInvitationByEmail(email: string, familyId: string): Promise<FamilyInvitation | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -437,6 +446,82 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     return updatedUser;
+  }
+
+  // Family invitation operations
+  async createFamilyInvitation(invitationData: InsertFamilyInvitation): Promise<FamilyInvitation> {
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7); // Expires in 7 days
+    
+    const [invitation] = await db
+      .insert(familyInvitations)
+      .values({
+        ...invitationData,
+        expiresAt,
+      })
+      .returning();
+    return invitation;
+  }
+
+  async getFamilyInvitations(familyId: string): Promise<FamilyInvitation[]> {
+    return await db
+      .select()
+      .from(familyInvitations)
+      .where(eq(familyInvitations.familyId, familyId));
+  }
+
+  async acceptFamilyInvitation(invitationId: string, userId: string): Promise<User> {
+    // Get the invitation details
+    const [invitation] = await db
+      .select()
+      .from(familyInvitations)
+      .where(eq(familyInvitations.id, invitationId));
+    
+    if (!invitation) {
+      throw new Error("Invitation not found");
+    }
+
+    if (invitation.status !== "pending") {
+      throw new Error("Invitation is no longer valid");
+    }
+
+    if (new Date() > invitation.expiresAt) {
+      throw new Error("Invitation has expired");
+    }
+
+    // Update user to join the family
+    const [updatedUser] = await db
+      .update(users)
+      .set({
+        familyId: invitation.familyId,
+        parentId: invitation.invitedBy,
+        role: "child",
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .returning();
+
+    // Mark invitation as accepted
+    await db
+      .update(familyInvitations)
+      .set({ status: "accepted" })
+      .where(eq(familyInvitations.id, invitationId));
+
+    return updatedUser;
+  }
+
+  async getFamilyInvitationByEmail(email: string, familyId: string): Promise<FamilyInvitation | undefined> {
+    const [invitation] = await db
+      .select()
+      .from(familyInvitations)
+      .where(
+        and(
+          eq(familyInvitations.email, email),
+          eq(familyInvitations.familyId, familyId),
+          eq(familyInvitations.status, "pending")
+        )
+      );
+    return invitation;
   }
 }
 
