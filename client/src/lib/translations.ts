@@ -4,6 +4,7 @@ export const translations = {
       dashboard: "Dashboard",
       calendar: "Calendar",
       rewards: "Rewards",
+      family: "Family",
       settings: "Settings"
     },
     user: {
@@ -75,6 +76,7 @@ export const translations = {
       dashboard: "Übersicht",
       calendar: "Kalender",
       rewards: "Belohnungen",
+      family: "Familie", 
       settings: "Einstellungen"
     },
     user: {

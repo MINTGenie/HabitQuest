@@ -6,8 +6,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { Heart, BookOpen, Dumbbell, Palette, Users, Star, Target, CheckCircle, Zap, Trophy } from "lucide-react";
 
 interface CreateTaskModalProps {
@@ -37,6 +38,7 @@ export function CreateTaskModal({ open, onOpenChange }: CreateTaskModalProps) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   
   const [formData, setFormData] = useState({
     title: "",
@@ -45,14 +47,28 @@ export function CreateTaskModal({ open, onOpenChange }: CreateTaskModalProps) {
     points: 5,
     iconName: "star",
     color: "pastel-blue",
+    userId: "", // For parents to assign tasks to children
+  });
+
+  // Fetch children if user is a parent
+  const { data: children = [] } = useQuery({
+    queryKey: ["/api/family/children"],
+    enabled: user?.role === "parent",
   });
 
   const createTaskMutation = useMutation({
     mutationFn: async (taskData: typeof formData) => {
+      // If parent is assigning task to child, use the selected child's userId
+      // Otherwise, use current user's ID (for self-assigned tasks)
+      const finalTaskData = {
+        ...taskData,
+        userId: (user?.role === "parent" && taskData.userId) ? taskData.userId : undefined,
+      };
+      
       const response = await fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(taskData),
+        body: JSON.stringify(finalTaskData),
         credentials: "include",
       });
       if (!response.ok) {
@@ -75,6 +91,7 @@ export function CreateTaskModal({ open, onOpenChange }: CreateTaskModalProps) {
         points: 5,
         iconName: "star",
         color: "pastel-blue",
+        userId: "",
       });
     },
     onError: (error) => {
@@ -223,6 +240,31 @@ export function CreateTaskModal({ open, onOpenChange }: CreateTaskModalProps) {
               })}
             </div>
           </div>
+
+          {/* Assign to Child (for parents only) */}
+          {user?.role === "parent" && children.length > 0 && (
+            <div className="space-y-2">
+              <Label className="text-sm font-medium text-gray-700">
+                Assign to Child (optional)
+              </Label>
+              <Select 
+                value={formData.userId} 
+                onValueChange={(value) => setFormData(prev => ({ ...prev, userId: value }))}
+              >
+                <SelectTrigger className="border-2 border-gray-200 focus:border-[var(--pastel-pink)]">
+                  <SelectValue placeholder="Assign to yourself or a child" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Yourself</SelectItem>
+                  {children.map((child: any) => (
+                    <SelectItem key={child.id} value={child.id}>
+                      {child.firstName} {child.lastName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {/* Action Buttons */}
           <div className="flex space-x-3 pt-4">

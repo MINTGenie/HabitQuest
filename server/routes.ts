@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertTaskSchema, insertTaskCompletionSchema, insertUserRewardSchema } from "@shared/schema";
+import { insertTaskSchema, insertTaskCompletionSchema, insertUserRewardSchema, insertChildUserSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -207,6 +207,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else {
         res.status(500).json({ message: "Failed to redeem reward" });
       }
+    }
+  });
+
+  // Profile update route
+  app.patch('/api/user/profile', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const updatedUser = await storage.updateUserProfile(userId, req.body);
+      res.json(updatedUser);
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      res.status(500).json({ message: "Failed to update profile" });
+    }
+  });
+
+  // Family management routes
+  app.post('/api/family/children', isAuthenticated, async (req: any, res) => {
+    try {
+      const parentId = req.user.claims.sub;
+      const childData = insertChildUserSchema.parse(req.body);
+      const child = await storage.createChildUser(parentId, childData);
+      res.json(child);
+    } catch (error) {
+      console.error("Error creating child:", error);
+      res.status(500).json({ message: "Failed to create child account" });
+    }
+  });
+
+  app.get('/api/family/children', isAuthenticated, async (req: any, res) => {
+    try {
+      const parentId = req.user.claims.sub;
+      const children = await storage.getChildren(parentId);
+      res.json(children);
+    } catch (error) {
+      console.error("Error fetching children:", error);
+      res.status(500).json({ message: "Failed to fetch children" });
+    }
+  });
+
+  app.get('/api/family/members', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      if (!user?.familyId) {
+        return res.json([]);
+      }
+      const members = await storage.getFamilyMembers(user.familyId);
+      res.json(members);
+    } catch (error) {
+      console.error("Error fetching family members:", error);
+      res.status(500).json({ message: "Failed to fetch family members" });
     }
   });
 

@@ -17,6 +17,7 @@ import {
   type InsertTask,
   type InsertTaskCompletion,
   type InsertUserReward,
+  type InsertChildUser,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, gte } from "drizzle-orm";
@@ -56,6 +57,12 @@ export interface IStorage {
   // User preferences
   updateUserPreferences(userId: string, preferences: { language?: string; theme?: string }): Promise<User>;
   updateUserRole(userId: string, role: string): Promise<User>;
+  
+  // Family operations
+  createChildUser(parentId: string, childData: InsertChildUser): Promise<User>;
+  getChildren(parentId: string): Promise<User[]>;
+  getFamilyMembers(familyId: string): Promise<User[]>;
+  updateUserProfile(userId: string, updates: Partial<User>): Promise<User>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -360,9 +367,73 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateUserRole(userId: string, role: string): Promise<User> {
+    const updateData: any = { role: role as "parent" | "child", updatedAt: new Date() };
+    
+    // If user is becoming a parent and doesn't have a familyId, create one
+    if (role === "parent") {
+      const currentUser = await this.getUser(userId);
+      if (!currentUser?.familyId) {
+        updateData.familyId = `family_${userId}_${Date.now()}`;
+      }
+    }
+    
     const [updatedUser] = await db
       .update(users)
-      .set({ role, updatedAt: new Date() })
+      .set(updateData)
+      .where(eq(users.id, userId))
+      .returning();
+    return updatedUser;
+  }
+
+  // Family operations
+  async createChildUser(parentId: string, childData: InsertChildUser): Promise<User> {
+    const parent = await this.getUser(parentId);
+    if (!parent || parent.role !== "parent") {
+      throw new Error("Only parents can create child accounts");
+    }
+
+    // Ensure parent has a familyId
+    let familyId = parent.familyId;
+    if (!familyId) {
+      familyId = `family_${parentId}_${Date.now()}`;
+      await db
+        .update(users)
+        .set({ familyId, updatedAt: new Date() })
+        .where(eq(users.id, parentId));
+    }
+
+    const [child] = await db
+      .insert(users)
+      .values({
+        ...childData,
+        parentId,
+        familyId,
+        role: "child",
+        totalPoints: 0,
+      })
+      .returning();
+
+    return child;
+  }
+
+  async getChildren(parentId: string): Promise<User[]> {
+    return await db
+      .select()
+      .from(users)
+      .where(eq(users.parentId, parentId));
+  }
+
+  async getFamilyMembers(familyId: string): Promise<User[]> {
+    return await db
+      .select()
+      .from(users)
+      .where(eq(users.familyId, familyId));
+  }
+
+  async updateUserProfile(userId: string, updates: Partial<User>): Promise<User> {
+    const [updatedUser] = await db
+      .update(users)
+      .set({ ...updates, updatedAt: new Date() })
       .where(eq(users.id, userId))
       .returning();
     return updatedUser;

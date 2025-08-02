@@ -1,7 +1,7 @@
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { Home, Calendar, Gift, Settings } from "lucide-react";
+import { Home, Calendar, Gift, Settings, Users } from "lucide-react";
 
 export function BottomNavigation() {
   const [location, setLocation] = useLocation();
@@ -11,6 +11,7 @@ export function BottomNavigation() {
     { path: "/", icon: Home, label: t("nav.dashboard") },
     { path: "/calendar", icon: Calendar, label: t("nav.calendar") },
     { path: "/rewards", icon: Gift, label: t("nav.rewards") },
+    { path: "/family", icon: Users, label: t("nav.family") },
     { path: "/settings", icon: Settings, label: t("nav.settings") },
   ];
 

@@ -13,6 +13,7 @@ import Dashboard from "@/pages/Dashboard";
 import Calendar from "@/pages/Calendar";
 import Rewards from "@/pages/Rewards";
 import Settings from "@/pages/Settings";
+import Family from "@/pages/Family";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -29,6 +30,7 @@ function Router() {
           <Route path="/" component={Dashboard} />
           <Route path="/calendar" component={Calendar} />
           <Route path="/rewards" component={Rewards} />
+          <Route path="/family" component={Family} />
           <Route path="/settings" component={Settings} />
         </>
       )}

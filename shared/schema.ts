@@ -32,7 +32,9 @@ export const users: any = pgTable("users", {
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
+  customProfileImage: varchar("custom_profile_image"), // User uploaded profile image
   role: varchar("role", { enum: ["parent", "child"] }),
+  familyId: varchar("family_id"), // Links family members together
   parentId: varchar("parent_id").references((): any => users.id),
   language: varchar("language", { enum: ["en", "de"] }).notNull().default("en"),
   theme: varchar("theme", { enum: ["default", "ocean", "sunset"] }).notNull().default("default"),
@@ -143,7 +145,9 @@ export const upsertUserSchema = createInsertSchema(users).pick({
   firstName: true,
   lastName: true,
   profileImageUrl: true,
+  customProfileImage: true,
   role: true,
+  familyId: true,
   parentId: true,
   language: true,
   theme: true,
@@ -154,6 +158,15 @@ export const upsertUserSchema = createInsertSchema(users).pick({
 export const insertTaskSchema = createInsertSchema(tasks).omit({
   id: true,
   createdAt: true,
+});
+
+// Add child user schema for parents to create child accounts
+export const insertChildUserSchema = createInsertSchema(users).pick({
+  firstName: true,
+  lastName: true,
+  customProfileImage: true,
+}).extend({
+  role: z.literal("child"),
 });
 
 export const insertTaskCompletionSchema = createInsertSchema(taskCompletions).omit({
@@ -178,3 +191,4 @@ export type UserReward = typeof userRewards.$inferSelect;
 export type InsertTask = z.infer<typeof insertTaskSchema>;
 export type InsertTaskCompletion = z.infer<typeof insertTaskCompletionSchema>;
 export type InsertUserReward = z.infer<typeof insertUserRewardSchema>;
+export type InsertChildUser = z.infer<typeof insertChildUserSchema>;
