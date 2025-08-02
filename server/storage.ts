@@ -7,6 +7,8 @@ import {
   rewards,
   userRewards,
   familyInvitations,
+  groupTaskInvitations,
+  families,
   type User,
   type UpsertUser,
   type Task,
@@ -16,11 +18,15 @@ import {
   type Reward,
   type UserReward,
   type FamilyInvitation,
+  type GroupTaskInvitation,
+  type Family,
   type InsertTask,
   type InsertTaskCompletion,
   type InsertUserReward,
   type InsertChildUser,
   type InsertFamilyInvitation,
+  type InsertGroupTaskInvitation,
+  type InsertFamily,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, gte } from "drizzle-orm";
@@ -72,6 +78,16 @@ export interface IStorage {
   getFamilyInvitations(familyId: string): Promise<FamilyInvitation[]>;
   acceptFamilyInvitation(invitationId: string, userId: string): Promise<User>;
   getFamilyInvitationByEmail(email: string, familyId: string): Promise<FamilyInvitation | undefined>;
+  
+  // Family management
+  createFamily(familyData: InsertFamily): Promise<Family>;
+  joinFamily(userId: string, familyId: string): Promise<User>;
+  getFamilyByCode(familyCode: string): Promise<Family | undefined>;
+  
+  // Group task invitations
+  createGroupTaskInvitation(invitationData: InsertGroupTaskInvitation): Promise<GroupTaskInvitation>;
+  getGroupTaskInvitations(taskId: string): Promise<GroupTaskInvitation[]>;
+  approveGroupTaskInvitation(invitationId: string): Promise<GroupTaskInvitation>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -522,6 +538,70 @@ export class DatabaseStorage implements IStorage {
         )
       );
     return invitation;
+  }
+
+  // Family management operations
+  async createFamily(familyData: InsertFamily): Promise<Family> {
+    const [family] = await db
+      .insert(families)
+      .values(familyData)
+      .returning();
+    
+    // Update the admin user to have this family ID
+    await db
+      .update(users)
+      .set({ familyId: family.id, updatedAt: new Date() })
+      .where(eq(users.id, familyData.adminUserId));
+      
+    return family;
+  }
+
+  async joinFamily(userId: string, familyId: string): Promise<User> {
+    const [updatedUser] = await db
+      .update(users)
+      .set({ familyId, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning();
+    return updatedUser;
+  }
+
+  async getFamilyByCode(familyCode: string): Promise<Family | undefined> {
+    const [family] = await db
+      .select()
+      .from(families)
+      .where(eq(families.id, familyCode));
+    return family;
+  }
+
+  // Group task invitation operations
+  async createGroupTaskInvitation(invitationData: InsertGroupTaskInvitation): Promise<GroupTaskInvitation> {
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7); // Expires in 7 days
+    
+    const [invitation] = await db
+      .insert(groupTaskInvitations)
+      .values({
+        ...invitationData,
+        expiresAt,
+      })
+      .returning();
+    return invitation;
+  }
+
+  async getGroupTaskInvitations(taskId: string): Promise<GroupTaskInvitation[]> {
+    return await db
+      .select()
+      .from(groupTaskInvitations)
+      .where(eq(groupTaskInvitations.taskId, taskId));
+  }
+
+  async approveGroupTaskInvitation(invitationId: string): Promise<GroupTaskInvitation> {
+    const [updatedInvitation] = await db
+      .update(groupTaskInvitations)
+      .set({ status: "approved" })
+      .where(eq(groupTaskInvitations.id, invitationId))
+      .returning();
+    return updatedInvitation;
   }
 }
 

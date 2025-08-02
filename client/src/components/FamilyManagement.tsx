@@ -23,6 +23,9 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
   
   const [addChildOpen, setAddChildOpen] = useState(false);
   const [profileImageOpen, setProfileImageOpen] = useState(false);
+  const [createFamilyOpen, setCreateFamilyOpen] = useState(false);
+  const [joinFamilyOpen, setJoinFamilyOpen] = useState(false);
+  const [familyData, setFamilyData] = useState({ name: "", familyCode: "" });
   const [childData, setChildData] = useState({
     firstName: "",
     lastName: "",
@@ -100,6 +103,72 @@ export function FamilyManagement({ className }: FamilyManagementProps) {
       toast({
         title: "Error",
         description: "Failed to update profile picture. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createFamilyMutation = useMutation({
+    mutationFn: async (data: { name: string }) => {
+      const response = await fetch("/api/family/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+      }
+      return await response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      toast({
+        title: "Family Created!",
+        description: "Your family has been created successfully",
+      });
+      setCreateFamilyOpen(false);
+      setFamilyData({ name: "", familyCode: "" });
+    },
+    onError: (error) => {
+      console.error("Failed to create family:", error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to create family. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const joinFamilyMutation = useMutation({
+    mutationFn: async (data: { familyCode: string }) => {
+      const response = await fetch("/api/family/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+      }
+      return await response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      toast({
+        title: "Joined Family!",
+        description: "You have successfully joined the family",
+      });
+      setJoinFamilyOpen(false);
+      setFamilyData({ name: "", familyCode: "" });
+    },
+    onError: (error) => {
+      console.error("Failed to join family:", error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to join family. Please try again.",
         variant: "destructive",
       });
     },

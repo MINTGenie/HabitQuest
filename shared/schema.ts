@@ -46,12 +46,15 @@ export const users: any = pgTable("users", {
 export const tasks = pgTable("tasks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
+  assignedToUserId: varchar("assigned_to_user_id").references(() => users.id), // For individual assignment
+  familyId: varchar("family_id"), // For family-wide tasks
   title: text("title").notNull(),
   description: text("description"),
   category: varchar("category").notNull(),
   points: integer("points").notNull().default(5),
   iconName: varchar("icon_name").notNull().default("star"),
   color: varchar("color").notNull().default("pastel-blue"),
+  taskType: varchar("task_type", { enum: ["individual", "family", "group"] }).notNull().default("individual"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -113,6 +116,26 @@ export const familyInvitations = pgTable("family_invitations", {
   expiresAt: timestamp("expires_at").notNull(),
 });
 
+// Group task invitations for friend collaboration
+export const groupTaskInvitations = pgTable("group_task_invitations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  taskId: varchar("task_id").notNull().references(() => tasks.id),
+  childEmail: varchar("child_email").notNull(),
+  parentEmail: varchar("parent_email").notNull(), // Parent who needs to approve
+  invitedBy: varchar("invited_by").notNull(), // Parent who sent invitation
+  status: varchar("status").notNull().default("pending"), // pending, approved, rejected
+  createdAt: timestamp("created_at").defaultNow(),
+  expiresAt: timestamp("expires_at").notNull(),
+});
+
+// Families table for better organization
+export const families = pgTable("families", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name").notNull(),
+  adminUserId: varchar("admin_user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
   parent: one(users, { fields: [users.parentId], references: [users.id] }),
@@ -155,6 +178,16 @@ export const familyInvitationsRelations = relations(familyInvitations, ({ one })
   invitedByUser: one(users, { fields: [familyInvitations.invitedBy], references: [users.id] }),
 }));
 
+export const groupTaskInvitationsRelations = relations(groupTaskInvitations, ({ one }) => ({
+  task: one(tasks, { fields: [groupTaskInvitations.taskId], references: [tasks.id] }),
+  invitedByUser: one(users, { fields: [groupTaskInvitations.invitedBy], references: [users.id] }),
+}));
+
+export const familiesRelations = relations(families, ({ one, many }) => ({
+  admin: one(users, { fields: [families.adminUserId], references: [users.id] }),
+  members: many(users),
+}));
+
 // Schemas for validation
 export const upsertUserSchema = createInsertSchema(users).pick({
   id: true,
@@ -192,6 +225,16 @@ export const insertFamilyInvitationSchema = createInsertSchema(familyInvitations
   createdAt: true,
 });
 
+export const insertGroupTaskInvitationSchema = createInsertSchema(groupTaskInvitations).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertFamilySchema = createInsertSchema(families).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertTaskCompletionSchema = createInsertSchema(taskCompletions).omit({
   id: true,
   createdAt: true,
@@ -217,3 +260,7 @@ export type InsertUserReward = z.infer<typeof insertUserRewardSchema>;
 export type InsertChildUser = z.infer<typeof insertChildUserSchema>;
 export type FamilyInvitation = typeof familyInvitations.$inferSelect;
 export type InsertFamilyInvitation = z.infer<typeof insertFamilyInvitationSchema>;
+export type GroupTaskInvitation = typeof groupTaskInvitations.$inferSelect;
+export type InsertGroupTaskInvitation = z.infer<typeof insertGroupTaskInvitationSchema>;
+export type Family = typeof families.$inferSelect;
+export type InsertFamily = z.infer<typeof insertFamilySchema>;

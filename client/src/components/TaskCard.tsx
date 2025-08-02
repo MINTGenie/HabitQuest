@@ -7,7 +7,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { isUnauthorizedError } from "@/lib/authUtils";
-import { Check, Droplets, Book, Dumbbell, Palette, Users } from "lucide-react";
+import { Check, Droplets, Book, Dumbbell, Palette, Users, Trash2 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 
 interface TaskCardProps {
   task: any;
@@ -19,6 +20,7 @@ export function TaskCard({ task, isCompleted, onComplete }: TaskCardProps) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
 
   const completeMutation = useMutation({
     mutationFn: async () => {
@@ -50,6 +52,44 @@ export function TaskCard({ task, isCompleted, onComplete }: TaskCardProps) {
       toast({
         title: "Error",
         description: error instanceof Error ? error.message : "Failed to complete task",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/tasks/${task.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+      toast({
+        title: "Task Deleted",
+        description: "Task has been deleted successfully",
+      });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to delete task",
         variant: "destructive",
       });
     },

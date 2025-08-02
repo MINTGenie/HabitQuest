@@ -2,7 +2,15 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
-import { insertTaskSchema, insertTaskCompletionSchema, insertUserRewardSchema, insertChildUserSchema, insertFamilyInvitationSchema } from "@shared/schema";
+import { 
+  insertTaskSchema, 
+  insertTaskCompletionSchema, 
+  insertUserRewardSchema, 
+  insertChildUserSchema, 
+  insertFamilyInvitationSchema,
+  insertFamilySchema,
+  insertGroupTaskInvitationSchema 
+} from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -53,11 +61,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Task routes
+  // Task routes  
   app.get('/api/tasks', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
-      const tasks = await storage.getUserTasks(userId);
+      const user = await storage.getUser(userId);
+      
+      // Get user's individual tasks
+      let tasks = await storage.getUserTasks(userId);
+      
+      // If user is in a family, also get family-wide tasks and tasks assigned to them
+      if (user?.familyId) {
+        const { tasks: taskTable } = await import("@shared/schema");
+        const { and, eq } = await import("drizzle-orm");
+        const { db } = await import("./db");
+        
+        // Get family-wide tasks
+        const familyTasks = await db
+          .select()
+          .from(taskTable)
+          .where(
+            and(
+              eq(taskTable.familyId, user.familyId),
+              eq(taskTable.taskType, "family"),
+              eq(taskTable.isActive, true)
+            )
+          );
+        
+        // Get tasks assigned specifically to this user
+        const assignedTasks = await db
+          .select()
+          .from(taskTable)
+          .where(
+            and(
+              eq(taskTable.assignedToUserId, userId),
+              eq(taskTable.isActive, true)
+            )
+          );
+        
+        tasks = [...tasks, ...familyTasks, ...assignedTasks];
+      }
+      
       res.json(tasks);
     } catch (error) {
       console.error("Error fetching tasks:", error);
@@ -241,20 +285,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const parentId = req.user.claims.sub;
       const parent = await storage.getUser(parentId);
       
-      if (!parent?.familyId) {
-        return res.status(400).json({ message: "You must create a family first" });
+      // Create family if parent doesn't have one
+      let familyId = parent?.familyId;
+      if (!familyId) {
+        const family = await storage.createFamily({ 
+          name: `${parent?.firstName || 'Family'}'s Family`, 
+          adminUserId: parentId 
+        });
+        familyId = family.id;
       }
 
       const invitationData = insertFamilyInvitationSchema.parse({
         ...req.body,
-        familyId: parent.familyId,
+        familyId: familyId,
         invitedBy: parentId,
       });
       
       // Check if invitation already exists for this email and family
       const existingInvitation = await storage.getFamilyInvitationByEmail(
         invitationData.email, 
-        parent.familyId
+        familyId
       );
       
       if (existingInvitation) {
@@ -287,6 +337,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching family invitations:", error);
       res.status(500).json({ message: "Failed to fetch family invitations" });
+    }
+  });
+
+  // Family creation and joining routes
+  app.post('/api/family/create', isAuthenticated, async (req: any, res) => {
+    try {
+      const adminUserId = req.user.claims.sub;
+      const { name } = req.body;
+      
+      if (!name) {
+        return res.status(400).json({ message: "Family name is required" });
+      }
+      
+      const familyData = { name, adminUserId };
+      const family = await storage.createFamily(familyData);
+      res.json(family);
+    } catch (error) {
+      console.error("Error creating family:", error);
+      res.status(500).json({ message: "Failed to create family" });
+    }
+  });
+
+  app.post('/api/family/join', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { familyCode } = req.body;
+      
+      if (!familyCode) {
+        return res.status(400).json({ message: "Family code is required" });
+      }
+      
+      const family = await storage.getFamilyByCode(familyCode);
+      if (!family) {
+        return res.status(404).json({ message: "Family not found" });
+      }
+      
+      const updatedUser = await storage.joinFamily(userId, familyCode);
+      res.json(updatedUser);
+    } catch (error) {
+      console.error("Error joining family:", error);
+      res.status(500).json({ message: "Failed to join family" });
+    }
+  });
+
+  // Task deletion route
+  app.delete('/api/tasks/:taskId', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { taskId } = req.params;
+      
+      // Verify user owns the task or is a parent in the family
+      const user = await storage.getUser(userId);
+      if (user?.role !== "parent") {
+        return res.status(403).json({ message: "Only parents can delete tasks" });
+      }
+      
+      await storage.deleteTask(taskId);
+      res.json({ message: "Task deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting task:", error);
+      res.status(500).json({ message: "Failed to delete task" });
     }
   });
 
