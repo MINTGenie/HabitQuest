@@ -9,6 +9,7 @@ import { TaskCard } from "@/components/TaskCard";
 import { CelebrationModal } from "@/components/CelebrationModal";
 import { Plus, ArrowRight, ShoppingBag, Check, Clock, Star, Trophy } from "lucide-react";
 import { useState } from "react";
+import { CreateTaskModal } from "@/components/CreateTaskModal";
 
 export default function Dashboard() {
   const { t } = useLanguage();
@@ -19,6 +20,7 @@ export default function Dashboard() {
     points: number;
     newAchievements: any[];
   } | null>(null);
+  const [createTaskOpen, setCreateTaskOpen] = useState(false);
 
   const { data: stats, refetch: refetchStats } = useQuery({
     queryKey: ["/api/user/stats"],
@@ -145,7 +147,10 @@ export default function Dashboard() {
           <Card className="border-0 shadow-sm">
             <CardContent className="p-6 text-center">
               <div className="text-gray-500 mb-2">No habits yet!</div>
-              <Button className="bg-[var(--pastel-pink)] hover:bg-[var(--pastel-pink)]/80 text-white">
+              <Button 
+                className="bg-[var(--pastel-pink)] hover:bg-[var(--pastel-pink)]/80 text-white"
+                onClick={() => setCreateTaskOpen(true)}
+              >
                 <Plus className="w-4 h-4 mr-2" />
                 {t("tasks.addNew")}
               </Button>
@@ -219,10 +224,25 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {/* Floating Add Task Button - Show when there are tasks */}
+      {tasks.length > 0 && (
+        <button
+          onClick={() => setCreateTaskOpen(true)}
+          className="fixed bottom-24 right-4 w-14 h-14 bg-[var(--pastel-pink)] hover:bg-[var(--pastel-pink)]/80 text-white rounded-full shadow-lg flex items-center justify-center z-30 transition-all"
+        >
+          <Plus className="w-6 h-6" />
+        </button>
+      )}
+
       <CelebrationModal
         open={celebrationOpen}
         onOpenChange={setCelebrationOpen}
         data={celebrationData}
+      />
+      
+      <CreateTaskModal 
+        open={createTaskOpen}
+        onOpenChange={setCreateTaskOpen}
       />
     </div>
   );
