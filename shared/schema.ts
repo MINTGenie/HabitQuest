@@ -26,14 +26,14 @@ export const sessions = pgTable(
 );
 
 // User storage table (mandatory for Replit Auth)
-export const users = pgTable("users", {
+export const users: any = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   email: varchar("email").unique(),
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
-  role: varchar("role", { enum: ["parent", "child"] }).notNull().default("child"),
-  parentId: varchar("parent_id").references(() => users.id),
+  role: varchar("role", { enum: ["parent", "child"] }),
+  parentId: varchar("parent_id").references((): any => users.id),
   language: varchar("language", { enum: ["en", "de"] }).notNull().default("en"),
   theme: varchar("theme", { enum: ["default", "ocean", "sunset"] }).notNull().default("default"),
   totalPoints: integer("total_points").notNull().default(0),
@@ -147,6 +147,8 @@ export const upsertUserSchema = createInsertSchema(users).pick({
   parentId: true,
   language: true,
   theme: true,
+}).extend({
+  role: z.enum(["parent", "child"]).optional(),
 });
 
 export const insertTaskSchema = createInsertSchema(tasks).omit({

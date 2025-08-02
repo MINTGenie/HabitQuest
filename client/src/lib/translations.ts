@@ -52,7 +52,10 @@ export const translations = {
       welcome: "Welcome to Habit Buddy",
       subtitle: "Track your habits, earn rewards, and build healthy routines!",
       login: "Login with Replit",
-      logout: "Logout"
+      logout: "Logout",
+      selectRole: "Please select your role to get started",
+      parentDescription: "Create and manage family habits, set rewards, and track progress",
+      childDescription: "Complete your daily habits, earn points, and unlock rewards"
     },
     settings: {
       title: "Settings",
@@ -120,7 +123,10 @@ export const translations = {
       welcome: "Willkommen bei Habit Buddy",
       subtitle: "Verfolge deine Gewohnheiten, sammle Belohnungen und entwickle gesunde Routinen!",
       login: "Mit Replit anmelden",
-      logout: "Abmelden"
+      logout: "Abmelden",
+      selectRole: "Bitte wähle deine Rolle aus, um zu beginnen",
+      parentDescription: "Erstelle und verwalte Familiengewohnheiten, setze Belohnungen und verfolge den Fortschritt",
+      childDescription: "Erfülle deine täglichen Gewohnheiten, sammle Punkte und schalte Belohnungen frei"
     },
     settings: {
       title: "Einstellungen",

@@ -55,6 +55,7 @@ export interface IStorage {
   
   // User preferences
   updateUserPreferences(userId: string, preferences: { language?: string; theme?: string }): Promise<User>;
+  updateUserRole(userId: string, role: string): Promise<User>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -107,7 +108,13 @@ export class DatabaseStorage implements IStorage {
 
   // Task completion operations
   async getTaskCompletions(userId: string, date?: string): Promise<(TaskCompletion & { task: Task })[]> {
-    const query = db
+    let whereCondition = eq(taskCompletions.userId, userId);
+    
+    if (date) {
+      whereCondition = and(eq(taskCompletions.userId, userId), eq(taskCompletions.completedAt, date));
+    }
+
+    return await db
       .select({
         id: taskCompletions.id,
         taskId: taskCompletions.taskId,
@@ -119,13 +126,8 @@ export class DatabaseStorage implements IStorage {
       })
       .from(taskCompletions)
       .innerJoin(tasks, eq(taskCompletions.taskId, tasks.id))
-      .where(eq(taskCompletions.userId, userId));
-
-    if (date) {
-      query.where(and(eq(taskCompletions.userId, userId), eq(taskCompletions.completedAt, date)));
-    }
-
-    return await query.orderBy(desc(taskCompletions.createdAt));
+      .where(whereCondition)
+      .orderBy(desc(taskCompletions.createdAt));
   }
 
   async createTaskCompletion(completion: InsertTaskCompletion): Promise<TaskCompletion> {
@@ -169,7 +171,7 @@ export class DatabaseStorage implements IStorage {
     if (completions.length === 0) return 0;
 
     const today = new Date().toISOString().split('T')[0];
-    const dates = [...new Set(completions.map(c => c.completedAt))].sort().reverse();
+    const dates = Array.from(new Set(completions.map(c => c.completedAt))).sort().reverse();
     
     let streak = 0;
     let currentDate = new Date(today);
@@ -329,7 +331,7 @@ export class DatabaseStorage implements IStorage {
     if (user.totalPoints < reward[0].cost) throw new Error("Insufficient points");
 
     // Deduct points and create reward redemption
-    const [newUserReward] = await db.transaction(async (tx) => {
+    const results = await db.transaction(async (tx) => {
       await tx
         .update(users)
         .set({
@@ -344,7 +346,7 @@ export class DatabaseStorage implements IStorage {
         .returning();
     });
 
-    return newUserReward[0];
+    return results[0];
   }
 
   // User preferences
@@ -352,6 +354,15 @@ export class DatabaseStorage implements IStorage {
     const [updatedUser] = await db
       .update(users)
       .set({ ...preferences, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning();
+    return updatedUser;
+  }
+
+  async updateUserRole(userId: string, role: string): Promise<User> {
+    const [updatedUser] = await db
+      .update(users)
+      .set({ role, updatedAt: new Date() })
       .where(eq(users.id, userId))
       .returning();
     return updatedUser;

@@ -8,6 +8,7 @@ import { LanguageProvider } from "@/contexts/LanguageContext";
 import { useAuth } from "@/hooks/useAuth";
 import { Layout } from "@/components/Layout";
 import Landing from "@/pages/Landing";
+import RoleSelection from "@/pages/RoleSelection";
 import Dashboard from "@/pages/Dashboard";
 import Calendar from "@/pages/Calendar";
 import Rewards from "@/pages/Rewards";
@@ -15,12 +16,14 @@ import Settings from "@/pages/Settings";
 import NotFound from "@/pages/not-found";
 
 function Router() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   return (
     <Switch>
       {isLoading || !isAuthenticated ? (
         <Route path="/" component={Landing} />
+      ) : user && !(user as any)?.role ? (
+        <Route path="*" component={RoleSelection} />
       ) : (
         <>
           <Route path="/" component={Dashboard} />
