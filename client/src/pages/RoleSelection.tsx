@@ -2,8 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Users, Baby } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -11,12 +10,24 @@ export default function RoleSelection() {
   const { t } = useLanguage();
   const [, setLocation] = useLocation();
   const [selectedRole, setSelectedRole] = useState<"parent" | "child" | null>(null);
+  const queryClient = useQueryClient();
 
   const updateRoleMutation = useMutation({
     mutationFn: async (role: "parent" | "child") => {
-      return await apiRequest("/api/user/role", "PATCH", { role });
+      const response = await fetch("/api/user/role", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role }),
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return await response.json();
     },
     onSuccess: () => {
+      // Invalidate user query to refetch with new role
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       setLocation("/");
     },
     onError: (error) => {
